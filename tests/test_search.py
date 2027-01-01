@@ -12,6 +12,30 @@ def test_search():
     search(X, directions, dx, X[:, 2].min())
 
 
+def test_search_planes_matches_full_hough():
+    """Exercise ties within and across planes, a stale maximum after
+    removing voters, and an empty result once all points are gone."""
+    from find_asteroids.search import search
+    from find_asteroids.directions import SearchDirections
+    import astropy.units as u
+    import numpy as np
+
+    X = np.array([
+        [6., 3., 0.], [6., 3., 1.], [6., 3., 2.],
+        [0., 0., 0.], [1., 0., 1.], [2., 0., 2.],
+        [4., 1., 0.], [4., 1., 1.], [4., 1., 2.],
+    ])
+    b = np.array([[0., 0.], [1., 0.], [-1., 0.]]) * u.deg / u.day
+    directions = SearchDirections(None, None, 1 * u.deg, 2 * u.day, b=b)
+    args = (X, directions, 1 * u.deg, 0., 4)
+    expected, groups = search(*args, precompute=True)
+    results, points = search(*args)
+    np.testing.assert_array_equal(results, expected)
+    assert len(points) == len(groups)
+    for got, want in zip(points, groups):
+        np.testing.assert_array_equal(got, want)
+
+
 def test_search_raises_a_clear_error_for_a_too_short_time_baseline():
     """Regression test for the crash documented in salad's FAILURES.md
     (Sec 2c): a catalog whose time baseline is too short, relative to dx
