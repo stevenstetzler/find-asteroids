@@ -125,3 +125,43 @@ def find_voters_points(hough: np.ndarray, X: np.ndarray, directions: np.ndarray,
             
     return _mask
 
+
+def search_planes(X, directions, x_min, y_min, dx, dy, reference_time, num_x, num_y, num_results):
+    """Find the same peaks as the full Hough array with one plane per worker."""
+    n = len(X)
+    X = np.ascontiguousarray(X)
+    batch = min(numba.get_num_threads(), len(directions))
+    hough = np.empty((batch, num_x, num_y), dtype=np.uint32)
+
+    def vote(points, block):
+        planes = hough[:len(block)]
+        planes.fill(0)
+        return vote_points(planes, points, block, x_min, y_min, dx, dy, reference_time, 1)
+
+    maxima = np.empty(len(directions), dtype=np.uint32)
+    for start in range(0, len(directions), batch):
+        block = directions[start:start + batch]
+        maxima[start:start + batch] = vote(X, block).max(axis=(1, 2))
+
+    results = np.full((num_results, 4), -1)
+    results_points = []
+    for i in range(num_results):
+        # Removing voters can only lower counts. Recount the largest upper
+        # bound until it still wins, using the full array's first-max tie rule.
+        while True:
+            d = maxima.argmax()
+            direction = directions[d:d + 1]
+            plane = vote(X, direction)
+            (_, x, y), val = hough_max(plane)
+            maxima[d] = val
+            if maxima.argmax() == d:
+                break
+
+        print("cluster has value", val, "at", (d, x, y))
+        voters = find_voters_points(plane, X, direction, x_min, y_min, dx, dy, reference_time, 0, x, y)
+        results[i] = d, x, y, val
+        results_points.append(X[voters])
+        X = X[~voters]
+        print(len(X), "/", n, "points remain")
+
+    return results, results_points

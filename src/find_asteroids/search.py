@@ -211,6 +211,10 @@ def search(X, directions, dx, reference_time, num_results=10, precompute=False, 
     num_x = int((x_max - x_min) / _dx  + 1)
     num_y = int((y_max - y_min) / _dy  + 1)
 
+    if not gpu and not precompute:
+        from .cpu_impl import search_planes
+        return search_planes(X, directions.b, x_min, y_min, _dx, _dy, reference_time, num_x, num_y, num_results)
+
     log.info("creating hough space with shape (%d, %d, %d)", num_dir, num_x, num_y)
     hough = np.zeros((num_dir, num_x, num_y), dtype=np.uint32)    
     
